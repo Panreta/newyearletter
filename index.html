@@ -229,6 +229,16 @@
   .archive h2 { font-family: var(--serif); font-size: 28px; margin: 0; }
   .archive-tools { display: flex; gap: 8px; flex-wrap: wrap; }
   .archive-tools .btn { font-size: 14px; padding: 9px 14px; }
+  .cloud { margin-top: 18px; padding: 14px 16px; border-radius: 12px; background: color-mix(in srgb, var(--accent) 10%, transparent); border: 1px solid var(--panel-line); }
+  .cloud-bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .cloud-status { margin: 0; font-size: 14px; }
+  .cloud-status.ok { font-weight: 600; }
+  .cloud-status.bad { color: #ffb4a8; }
+  [data-theme="snow"] .cloud-status.bad { color: #b3261e; }
+  .cloud-form { margin-top: 14px; }
+  .cloud-form .steps { margin: 0 0 14px; padding-left: 20px; font-size: 14px; line-height: 1.6; }
+  .cloud-form a { color: var(--accent); }
+  .archive-list .tag { font-size: 11px; opacity: .7; margin-left: 6px; font-weight: 400; }
   .archive .empty { opacity: .6; font-size: 14px; margin: 18px 0 0; }
   .archive-list { list-style: none; margin: 18px 0 0; padding: 0; display: grid; gap: 10px; }
   .archive-list li {
@@ -318,6 +328,7 @@
           <button class="btn ghost" type="button" id="keep">💾 Save keepsake file</button>
         </div>
         <p class="note" id="link-note"></p>
+        <p class="note" id="cloud-note" hidden></p>
       </div>
       <p class="note" id="file-note" hidden>
         ⚠️ You're opening this page as a local file, so links will only work on this computer.
@@ -334,14 +345,41 @@
       <div class="archive-head">
         <div>
           <h2 id="archive-title">My sent letters</h2>
-          <p class="note" style="margin-top:4px">Every letter you create a link for is saved here, in this browser.
-            To keep them for good, click <b>Download backup</b> once a year, or save each letter as a keepsake file.</p>
+          <p class="note" style="margin-top:4px">Every letter you create a link for is saved here. Connect a private GitHub repo
+            to keep them for good and see them from any computer. You can also download a backup or a keepsake file.</p>
         </div>
         <div class="archive-tools">
           <button class="btn ghost" type="button" id="backup">⬇ Download backup</button>
           <label class="btn ghost" for="import">⬆ Import backup</label>
           <input type="file" id="import" accept="application/json,.json" hidden>
         </div>
+      </div>
+      <div class="cloud">
+        <div class="cloud-bar">
+          <p class="cloud-status" id="cloud-status">☁ Not connected. Letters are saved in this browser only.</p>
+          <div class="archive-tools">
+            <button class="btn" type="button" id="cloud-connect">☁ Connect GitHub archive</button>
+            <button class="btn ghost" type="button" id="cloud-sync" hidden>↻ Sync now</button>
+            <button class="btn ghost" type="button" id="cloud-disconnect" hidden>Disconnect</button>
+          </div>
+        </div>
+        <form class="cloud-form" id="cloud-form" hidden autocomplete="off">
+          <ol class="steps">
+            <li>Open <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">GitHub → New fine-grained token</a>.</li>
+            <li><b>Repository access</b>: choose “Only select repositories”, then pick your <b>private</b> archive repo.</li>
+            <li><b>Permissions → Repository permissions → Contents</b>: set to “Read and write”. Generate the token and copy it.</li>
+          </ol>
+          <div class="row" style="grid-template-columns: 1fr 1fr;">
+            <label class="field"><span>Archive repo (owner/name)</span>
+              <input type="text" id="cloud-repo" placeholder="your-name/newyearletter-archive" spellcheck="false">
+            </label>
+            <label class="field"><span>Token</span>
+              <input type="password" id="cloud-token" placeholder="github_pat_…" spellcheck="false">
+            </label>
+          </div>
+          <button class="btn" type="submit">Connect</button>
+          <p class="note">The token is saved only in this browser. It can only access the repo you picked.</p>
+        </form>
       </div>
       <p class="empty" id="archive-empty">No letters yet. Letters you create a link for will appear here.</p>
       <ul class="archive-list" id="archive-list"></ul>
@@ -564,6 +602,87 @@
     storeArchive(list);
   }
 
+  /* ---------- GitHub archive: one JSON file per letter in a private repo ---------- */
+  const GH_KEY = "nyl-github";
+  const ghCfg = () => {
+    try { const c = JSON.parse(localStorage.getItem(GH_KEY) || "null"); return c && c.repo && c.token ? c : null; }
+    catch (e) { return null; }
+  };
+  const b64 = (bytes) => {
+    let s = "";
+    for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    return btoa(s);
+  };
+  const encPath = (p) => p.split("/").map(encodeURIComponent).join("/");
+  async function gh(cfg, path, { method = "GET", body, raw } = {}) {
+    const r = await fetch(`https://api.github.com/repos/${cfg.repo}${path}`, {
+      method, cache: "no-store",
+      headers: {
+        Accept: raw ? "application/vnd.github.raw+json" : "application/vnd.github+json",
+        Authorization: "Bearer " + cfg.token, "X-GitHub-Api-Version": "2022-11-28",
+        ...(body ? { "Content-Type": "application/json" } : {}),
+      },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    return r;
+  }
+  const ghFail = async (r) => {
+    let msg = ""; try { msg = (await r.json()).message || ""; } catch (e) {}
+    if (r.status === 401) return "the token is invalid or expired";
+    if (r.status === 403) return "the token doesn't have Contents: Read and write permission for this repo";
+    if (r.status === 404) return "the repo wasn't found, or the token can't access it";
+    return `GitHub error ${r.status}${msg ? ": " + msg : ""}`;
+  };
+  async function letterPath(code, d) {
+    const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(code)));
+    const id = Array.from(hash.slice(0, 5), (b) => b.toString(16).padStart(2, "0")).join("");
+    return `letters/${d.y}/to-${safeName(d.t) || "someone"}_${id}.json`;
+  }
+  async function ghTest(cfg) {
+    const r = await gh(cfg, "");
+    if (!r.ok) throw new Error(await ghFail(r));
+    const repo = await r.json();
+    if (!repo.private) throw new Error("this repo is public, so anyone could read your letters. Use a private repo");
+  }
+  // Saves the letter (readable text + its link) unless that exact letter is already there. Returns the file path.
+  async function ghSave(cfg, code, d, link, created) {
+    const path = await letterPath(code, d);
+    const exists = await gh(cfg, "/contents/" + encPath(path));
+    if (exists.ok) return path;
+    if (exists.status !== 404) throw new Error(await ghFail(exists));
+    const doc = { to: d.t, from: d.f, year: d.y, closing: d.c || "With love,", style: d.s, message: d.m, link, code, created };
+    const r = await gh(cfg, "/contents/" + encPath(path), { method: "PUT", body: {
+      message: `Letter to ${d.t || "someone"} (${d.y})`,
+      content: b64(new TextEncoder().encode(JSON.stringify(doc, null, 2) + "\n")),
+    } });
+    if (!r.ok) throw new Error(await ghFail(r));
+    return path;
+  }
+  async function ghList(cfg) {
+    const r = await gh(cfg, "/git/trees/HEAD?recursive=1");
+    if (r.status === 409 || r.status === 404) { if (r.status === 404) throw new Error(await ghFail(r)); return []; }
+    if (!r.ok) throw new Error(await ghFail(r));
+    const paths = (await r.json()).tree.filter((t) => t.type === "blob" && /^letters\/.+\.json$/.test(t.path)).map((t) => t.path);
+    const out = await Promise.all(paths.map(async (path) => {
+      try {
+        const f = await gh(cfg, "/contents/" + encPath(path), { raw: true });
+        if (!f.ok) return null;
+        const doc = await f.json();
+        const d = normalize(await decode(doc.code));
+        return { code: doc.code, t: d.t, f: d.f, y: d.y, created: typeof doc.created === "string" ? doc.created : "", path };
+      } catch (e) { return null; }
+    }));
+    return out.filter(Boolean);
+  }
+  async function ghDelete(cfg, path) {
+    const r = await gh(cfg, "/contents/" + encPath(path));
+    if (r.status === 404) return;
+    if (!r.ok) throw new Error(await ghFail(r));
+    const { sha } = await r.json();
+    const del = await gh(cfg, "/contents/" + encPath(path), { method: "DELETE", body: { message: "Remove " + path, sha } });
+    if (!del.ok) throw new Error(await ghFail(del));
+  }
+
   /* ---------- Composer ---------- */
   function showComposer() {
     $("viewer").hidden = true; $("composer").hidden = false;
@@ -614,8 +733,22 @@
       $("result").hidden = false;
       $("link").select();
       current = { code: url.split("#")[1], d };
-      addToArchive([{ code: current.code, url, t: d.t, f: d.f, y: d.y, created: new Date().toISOString() }]);
+      const created = new Date().toISOString();
+      addToArchive([{ code: current.code, url, t: d.t, f: d.f, y: d.y, created }]);
       renderArchive();
+      const cfg = ghCfg(), cn = $("cloud-note");
+      cn.hidden = !cfg;
+      if (cfg) {
+        cn.className = "note"; cn.textContent = "☁ Saving to your GitHub archive…";
+        try {
+          const path = await ghSave(cfg, current.code, d, url, created);
+          addToArchive([{ code: current.code, path }]); renderArchive();
+          cn.textContent = `☁ Saved to GitHub: ${cfg.repo}/${path}`;
+          connectedStatus(cfg);
+        } catch (err) {
+          cn.className = "note warn"; cn.textContent = `☁ Couldn't save to GitHub: ${err.message}. The letter is still saved in this browser. Click Sync now later to try again.`;
+        }
+      }
     });
     let current = null;
     $("keep").onclick = () => current && saveKeepsake(current.code, current.d);
@@ -634,7 +767,9 @@
       for (const e of list) {
         const li = el("li");
         const who = el("div", "who");
-        who.append(el("b", null, `To ${e.t || "(no name)"}`));
+        const name = el("b", null, `To ${e.t || "(no name)"}`);
+        if (e.path) name.append(el("span", "tag", "☁ on GitHub"));
+        who.append(name);
         const when = e.created ? new Date(e.created).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }) : "";
         who.append(el("small", null, [e.f && `from ${e.f}`, when && `created ${when}`].filter(Boolean).join(" · ")));
         const acts = el("div", "acts");
@@ -647,8 +782,16 @@
         });
         btn("Keepsake", async () => { try { saveKeepsake(e.code, normalize(await decode(e.code))); } catch (err) {} });
         btn("Edit a copy", async () => { try { fill(normalize(await decode(e.code))); } catch (err) {} });
-        btn("Remove", () => {
-          if (!confirm(`Remove the letter to ${e.t || "(no name)"} from this list? The link will keep working.`)) return;
+        btn("Remove", async () => {
+          const cfg = ghCfg(), cloud = cfg && e.path;
+          const msg = `Remove the letter to ${e.t || "(no name)"}?` +
+            (cloud ? " It will also be removed from your GitHub archive. GitHub's history keeps an old copy." : "") +
+            " Links you already sent will keep working.";
+          if (!confirm(msg)) return;
+          if (cloud) {
+            try { await ghDelete(cfg, e.path); }
+            catch (err) { alert("Couldn't remove it from GitHub: " + err.message); return; }
+          }
           storeArchive(loadArchive().filter((x) => x.code !== e.code)); renderArchive();
         });
         li.append(el("span", "yr", String(e.y || "")), who, acts);
@@ -656,6 +799,66 @@
       }
     }
     renderArchive();
+
+    /* GitHub archive connection */
+    const status = (text, cls = "") => { const s = $("cloud-status"); s.textContent = text; s.className = "cloud-status " + cls; };
+    function showCloud() {
+      const cfg = ghCfg();
+      $("cloud-connect").hidden = !!cfg; $("cloud-sync").hidden = !cfg; $("cloud-disconnect").hidden = !cfg;
+      if (!cfg) status("☁ Not connected. Letters are saved in this browser only.");
+      return cfg;
+    }
+    function connectedStatus(cfg, uploaded = 0) {
+      const n = loadArchive().filter((x) => x.path).length;
+      status(`☁ Connected to ${cfg.repo}: ${n} letter${n === 1 ? "" : "s"} saved on GitHub${uploaded ? ` (${uploaded} just uploaded)` : ""}.`, "ok");
+    }
+    let syncing = false;
+    async function sync() {
+      const cfg = ghCfg();
+      if (!cfg || syncing) return;
+      syncing = true; status(`☁ Syncing with ${cfg.repo}…`);
+      try {
+        // 1) Pull everything from GitHub. 2) Upload letters that only exist in this browser.
+        addToArchive(await ghList(cfg));
+        let uploaded = 0;
+        for (const e of loadArchive().filter((x) => !x.path)) {
+          const d = normalize(await decode(e.code));
+          const path = await ghSave(cfg, e.code, d, linkFor(e), e.created || new Date().toISOString());
+          addToArchive([{ code: e.code, path }]); uploaded++;
+        }
+        renderArchive();
+        connectedStatus(cfg, uploaded);
+      } catch (err) {
+        status(`☁ Sync failed: ${err.message}.`, "bad");
+      } finally { syncing = false; }
+    }
+    $("cloud-connect").onclick = () => {
+      const form = $("cloud-form"); form.hidden = !form.hidden;
+      if (!$("cloud-repo").value) {
+        const m = location.hostname.match(/^([^.]+)\.github\.io$/);
+        if (m) $("cloud-repo").value = m[1] + "/newyearletter-archive";
+      }
+      if (!form.hidden) $("cloud-token").focus();
+    };
+    $("cloud-form").addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      const cfg = { repo: $("cloud-repo").value.trim().replace(/^https?:\/\/github\.com\//, "").replace(/\/+$/, ""), token: $("cloud-token").value.trim() };
+      if (!/^[\w.-]+\/[\w.-]+$/.test(cfg.repo) || !cfg.token) { status("☁ Enter the repo as owner/name and paste your token.", "bad"); return; }
+      status("☁ Checking access…");
+      try { await ghTest(cfg); }
+      catch (err) { status(`☁ Couldn't connect: ${err.message}.`, "bad"); return; }
+      try { localStorage.setItem(GH_KEY, JSON.stringify(cfg)); }
+      catch (err) { status("☁ This browser can't save the connection (private mode?).", "bad"); return; }
+      $("cloud-token").value = ""; $("cloud-form").hidden = true;
+      showCloud(); sync();
+    });
+    $("cloud-sync").onclick = sync;
+    $("cloud-disconnect").onclick = () => {
+      if (!confirm("Disconnect this browser from your GitHub archive? Your letters stay on GitHub.")) return;
+      try { localStorage.removeItem(GH_KEY); } catch (err) {}
+      showCloud();
+    };
+    if (showCloud()) sync();
 
     $("backup").onclick = () => {
       const letters = loadArchive();
