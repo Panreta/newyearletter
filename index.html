@@ -1,0 +1,713 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A New Year Letter</title>
+<meta name="description" content="Someone sent you a New Year letter. Open it.">
+<meta property="og:title" content="You've received a New Year letter ✉️">
+<meta property="og:description" content="Tap to open your letter.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>✉️</text></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,600;1,400&family=Great+Vibes&family=Ma+Shan+Zheng&family=Noto+Serif+SC:wght@400;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --serif: "Cormorant Garamond", "Noto Serif SC", Georgia, serif;
+    --script: "Great Vibes", "Ma Shan Zheng", cursive;
+    --ui: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  }
+  /* ---------- Themes ---------- */
+  [data-theme="midnight"] {
+    --bg1: #070b1f; --bg2: #1c2552; --accent: #e8c27a; --accent-ink: #1a1405;
+    --paper: #fbf6ea; --paper-edge: #efe4c8; --ink: #2a2a35; --muted: #6b6878;
+    --env: #e9dcc0; --env-dark: #d6c49e; --seal: #a3242b; --ui-ink: #f3eee2;
+    --panel: rgba(255,255,255,.06); --panel-line: rgba(255,255,255,.14);
+  }
+  [data-theme="lunar"] {
+    --bg1: #3d070b; --bg2: #8e1b1f; --accent: #f2c14e; --accent-ink: #3d0a06;
+    --paper: #fff4e0; --paper-edge: #f3dcb5; --ink: #3b1a14; --muted: #86584b;
+    --env: #c8292f; --env-dark: #a51f25; --seal: #f2c14e; --ui-ink: #fff1dc;
+    --panel: rgba(255,255,255,.07); --panel-line: rgba(255,230,180,.2);
+  }
+  [data-theme="snow"] {
+    --bg1: #c9d8e8; --bg2: #eef3f8; --accent: #2e5a88; --accent-ink: #ffffff;
+    --paper: #ffffff; --paper-edge: #e3ebf3; --ink: #23303d; --muted: #66788a;
+    --env: #f7f9fc; --env-dark: #dbe5ef; --seal: #2e5a88; --ui-ink: #1d2b3a;
+    --panel: rgba(255,255,255,.55); --panel-line: rgba(30,60,100,.15);
+  }
+
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; }
+  body {
+    font-family: var(--ui);
+    color: var(--ui-ink);
+    background: radial-gradient(ellipse at 50% 0%, var(--bg2), var(--bg1) 70%) fixed;
+    background-color: var(--bg1);
+    min-height: 100vh;
+    overflow-x: hidden;
+    transition: background .6s, color .6s;
+  }
+  [hidden] { display: none !important; }
+
+  /* ---------- Ambient sparkles ---------- */
+  #sky { position: fixed; inset: 0; pointer-events: none; z-index: 0; overflow: hidden; }
+  .star {
+    position: absolute; width: 3px; height: 3px; border-radius: 50%;
+    background: var(--accent); opacity: 0;
+    animation: twinkle var(--d, 4s) ease-in-out var(--delay, 0s) infinite;
+  }
+  [data-theme="snow"] .star { background: #fff; width: 5px; height: 5px;
+    animation: fall var(--d, 9s) linear var(--delay, 0s) infinite; }
+  @keyframes twinkle { 0%,100% { opacity: 0; transform: scale(.6); } 50% { opacity: .9; transform: scale(1); } }
+  @keyframes fall { 0% { opacity: 0; transform: translateY(-10vh); } 10% { opacity: .9; } 100% { opacity: 0; transform: translateY(105vh) translateX(30px); } }
+  #fx { position: fixed; inset: 0; pointer-events: none; z-index: 50; }
+
+  main { position: relative; z-index: 1; }
+
+  /* ---------- Letter card (shared by preview + viewer) ---------- */
+  .letter {
+    position: relative;
+    background:
+      radial-gradient(circle at 20% 10%, rgba(255,255,255,.7), transparent 40%),
+      radial-gradient(circle at 90% 90%, var(--paper-edge), transparent 55%),
+      var(--paper);
+    color: var(--ink);
+    border-radius: 6px;
+    padding: 56px 52px 48px;
+    box-shadow: 0 30px 80px rgba(0,0,0,.35), 0 2px 6px rgba(0,0,0,.15);
+    font-family: var(--serif);
+  }
+  .letter::before {
+    content: ""; position: absolute; inset: 12px;
+    border: 1px solid var(--accent); outline: 1px solid var(--accent); outline-offset: 4px;
+    border-radius: 3px; opacity: .55; pointer-events: none;
+  }
+  [data-theme="snow"] .letter::before { opacity: .3; }
+  .letter .kicker {
+    text-align: center; letter-spacing: .35em; text-transform: uppercase;
+    font-size: 13px; color: var(--muted); margin: 0;
+  }
+  .letter .year {
+    text-align: center; font-size: 64px; line-height: 1; margin: 6px 0 4px;
+    font-weight: 600; color: var(--ink); letter-spacing: .04em;
+  }
+  .letter .divider { text-align: center; color: var(--accent); margin: 6px 0 26px; font-size: 18px; }
+  [data-theme="midnight"] .letter .divider { color: #b8913f; }
+  .letter .greeting { font-family: var(--script); font-size: 38px; margin: 0 0 14px; line-height: 1.2; }
+  .letter .body {
+    font-size: 21px; line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; margin: 0;
+  }
+  .letter .closing { text-align: right; margin: 30px 0 0; font-size: 20px; font-style: italic; color: var(--muted); }
+  .letter .signature { text-align: right; font-family: var(--script); font-size: 42px; margin: 2px 0 0; line-height: 1.2; }
+  .letter .placeholder { color: var(--muted); opacity: .6; }
+
+  /* ---------- Composer ---------- */
+  .composer {
+    max-width: 1180px; margin: 0 auto; padding: 40px 24px 80px;
+    display: grid; grid-template-columns: minmax(0, 440px) minmax(0, 1fr); gap: 40px; align-items: start;
+  }
+  .composer header { grid-column: 1 / -1; }
+  .composer h1 { font-family: var(--serif); font-weight: 600; font-size: 44px; margin: 0 0 4px; }
+  .composer .lede { margin: 0; opacity: .75; font-size: 15px; }
+  .panel {
+    background: var(--panel); border: 1px solid var(--panel-line);
+    border-radius: 16px; padding: 24px; backdrop-filter: blur(8px);
+  }
+  .field { display: block; margin-bottom: 16px; }
+  .field > span { display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px; opacity: .85; }
+  .row { display: grid; grid-template-columns: 1fr 110px; gap: 12px; }
+  input[type="text"], input[type="number"], textarea {
+    width: 100%; font: inherit; font-size: 15px; color: #1d1d24;
+    background: rgba(255,255,255,.92); border: 1px solid transparent; border-radius: 10px;
+    padding: 11px 13px; outline: none; transition: border-color .2s, box-shadow .2s;
+  }
+  input:focus, textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent); }
+  textarea { min-height: 240px; resize: vertical; line-height: 1.5; }
+  .counter { font-size: 12px; opacity: .6; text-align: right; margin-top: 4px; }
+  .themes { display: flex; gap: 8px; flex-wrap: wrap; }
+  .themes label { cursor: pointer; }
+  .themes input { position: absolute; opacity: 0; pointer-events: none; }
+  .themes .chip {
+    display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 999px;
+    border: 1px solid var(--panel-line); font-size: 14px; transition: all .2s;
+  }
+  .themes .dot { width: 14px; height: 14px; border-radius: 50%; border: 1px solid rgba(0,0,0,.15); }
+  .themes input:checked + .chip { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 22%, transparent); }
+  .themes input:focus-visible + .chip { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    font: inherit; font-weight: 600; font-size: 15px; cursor: pointer; text-decoration: none;
+    border: 0; border-radius: 10px; padding: 12px 18px;
+    background: var(--accent); color: var(--accent-ink); transition: transform .15s, filter .2s;
+  }
+  .btn:hover { filter: brightness(1.08); }
+  .btn:active { transform: translateY(1px); }
+  .btn.ghost { background: transparent; color: var(--ui-ink); border: 1px solid var(--panel-line); }
+  .btn.block { width: 100%; padding: 14px; font-size: 16px; }
+
+  .result { margin-top: 18px; }
+  .result .linkbox { display: flex; gap: 8px; }
+  .result input { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
+  .result .actions { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+  .note { font-size: 13px; opacity: .8; margin: 10px 0 0; line-height: 1.5; }
+  .note.warn { color: #ffcf7a; opacity: 1; }
+  [data-theme="snow"] .note.warn { color: #9a5b00; }
+
+  .preview-wrap { position: sticky; top: 24px; }
+  .preview-label { font-size: 12px; letter-spacing: .2em; text-transform: uppercase; opacity: .6; margin: 0 0 10px; }
+
+  /* ---------- Viewer ---------- */
+  .viewer { min-height: 100vh; display: grid; place-items: center; padding: 40px 16px; }
+  .stage { display: grid; place-items: center; gap: 28px; text-align: center; }
+  .stage .hint { font-family: var(--serif); font-size: 22px; font-style: italic; opacity: .85; margin: 0; }
+  .stage .hint.small { font-family: var(--ui); font-style: normal; font-size: 13px; letter-spacing: .2em; text-transform: uppercase; opacity: .6; }
+
+  .envelope {
+    --w: min(360px, 86vw); --h: calc(var(--w) * .64);
+    position: relative; width: var(--w); height: var(--h);
+    cursor: pointer; perspective: 900px; border: 0; padding: 0; background: none;
+    animation: float 4s ease-in-out infinite;
+    filter: drop-shadow(0 24px 40px rgba(0,0,0,.35));
+  }
+  .envelope:focus-visible { outline: 2px solid var(--accent); outline-offset: 10px; border-radius: 8px; }
+  @keyframes float { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
+  .env-back, .env-front, .env-flap, .env-paper { position: absolute; left: 0; width: 100%; }
+  .env-back { inset: 0; height: 100%; background: var(--env-dark); border-radius: 6px; }
+  .env-paper {
+    left: 6%; width: 88%; top: 8%; height: 84%; background: var(--paper); border-radius: 4px;
+    transition: transform .9s cubic-bezier(.2,.8,.2,1) .55s;
+    box-shadow: 0 -2px 8px rgba(0,0,0,.08);
+  }
+  .env-paper::after {
+    content: ""; position: absolute; left: 14%; right: 14%; top: 22%; height: 40%;
+    background: repeating-linear-gradient(var(--paper-edge) 0 2px, transparent 2px 14px);
+  }
+  .env-front {
+    inset: 0; height: 100%; background: var(--env); border-radius: 6px;
+    clip-path: polygon(0 0, 50% 54%, 100% 0, 100% 100%, 0 100%);
+    display: flex; align-items: flex-end; justify-content: center; padding-bottom: 7%;
+  }
+  .env-front::before {
+    content: ""; position: absolute; inset: 0;
+    background: linear-gradient(to top right, transparent 49.6%, rgba(0,0,0,.07) 50%, transparent 50.4%),
+                linear-gradient(to top left, transparent 49.6%, rgba(0,0,0,.07) 50%, transparent 50.4%);
+  }
+  .env-to { position: relative; font-family: var(--script); font-size: calc(var(--w) * .085); color: var(--ink); }
+  [data-theme="lunar"] .env-to { color: #ffe3a3; }
+  .env-flap {
+    top: 0; height: 58%; background: var(--env-dark);
+    clip-path: polygon(0 0, 100% 0, 50% 100%);
+    transform-origin: top center; transition: transform .6s ease-in, z-index 0s .3s; z-index: 3;
+  }
+  [data-theme="snow"] .env-flap { background: #e9eff6; }
+  [data-theme="lunar"] .env-flap { background: #b3232a; }
+  .seal {
+    position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+    width: calc(var(--w) * .15); height: calc(var(--w) * .15); border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--seal) 70%, #fff), var(--seal) 60%);
+    box-shadow: 0 3px 8px rgba(0,0,0,.3), inset 0 0 0 3px color-mix(in srgb, var(--seal) 80%, #000);
+    z-index: 4; display: grid; place-items: center; color: #fff8e6;
+    font-family: var(--serif); font-weight: 600; font-size: calc(var(--w) * .045); letter-spacing: .02em;
+    transition: opacity .3s, transform .3s;
+  }
+  [data-theme="lunar"] .seal { color: #7a1015; }
+  .envelope.open { animation: none; cursor: default; }
+  .envelope.open .seal { opacity: 0; transform: translate(-50%, -50%) scale(1.4); }
+  .envelope.open .env-flap { transform: rotateX(180deg); z-index: 0; }
+  .envelope.open .env-paper { transform: translateY(-55%); }
+  .stage.leaving { animation: leave .6s ease-in forwards; }
+  @keyframes leave { to { opacity: 0; transform: translateY(30px) scale(.96); } }
+
+  .reading { width: 100%; max-width: 680px; animation: rise 1s cubic-bezier(.2,.8,.2,1) both; }
+  @keyframes rise { from { opacity: 0; transform: translateY(40px) scale(.97); } to { opacity: 1; transform: none; } }
+  .reading .after { text-align: center; margin-top: 28px; display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+
+  .archive { grid-column: 1 / -1; }
+  .archive-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; }
+  .archive h2 { font-family: var(--serif); font-size: 28px; margin: 0; }
+  .archive-tools { display: flex; gap: 8px; flex-wrap: wrap; }
+  .archive-tools .btn { font-size: 14px; padding: 9px 14px; }
+  .archive .empty { opacity: .6; font-size: 14px; margin: 18px 0 0; }
+  .archive-list { list-style: none; margin: 18px 0 0; padding: 0; display: grid; gap: 10px; }
+  .archive-list li {
+    display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+    padding: 12px 14px; border: 1px solid var(--panel-line); border-radius: 12px;
+  }
+  .archive-list .yr { font-family: var(--serif); font-weight: 600; font-size: 22px; color: var(--accent); min-width: 52px; }
+  .archive-list .who { flex: 1 1 200px; min-width: 0; }
+  .archive-list .who b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .archive-list .who small { opacity: .65; }
+  .archive-list .acts { display: flex; gap: 6px; flex-wrap: wrap; }
+  .archive-list .acts .btn { font-size: 13px; padding: 7px 11px; border-radius: 8px; }
+
+  .error { max-width: 440px; text-align: center; }
+  .error h2 { font-family: var(--serif); font-size: 32px; margin: 0 0 8px; }
+
+  /* ---------- Responsive ---------- */
+  @media (max-width: 900px) {
+    .composer { grid-template-columns: 1fr; gap: 28px; padding: 28px 16px 60px; }
+    .preview-wrap { position: static; }
+    .composer h1 { font-size: 36px; }
+  }
+  @media (max-width: 560px) {
+    .letter { padding: 40px 26px 34px; }
+    .letter .year { font-size: 48px; }
+    .letter .greeting { font-size: 32px; }
+    .letter .body { font-size: 19px; }
+    .letter .signature { font-size: 36px; }
+    .row { grid-template-columns: 1fr 90px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; transition-delay: 0s !important; }
+  }
+</style>
+</head>
+<body data-theme="midnight">
+<div id="sky" aria-hidden="true"></div>
+<canvas id="fx" aria-hidden="true"></canvas>
+
+<main>
+  <!-- ============ COMPOSER ============ -->
+  <section class="composer" id="composer" hidden>
+    <header>
+      <h1>Write a New Year letter</h1>
+      <p class="lede">Write your letter, create a link, and send it to anyone. They click the link and the letter opens.</p>
+    </header>
+
+    <form class="panel" id="form" autocomplete="off">
+      <div class="row">
+        <label class="field"><span>To</span>
+          <input type="text" id="f-to" maxlength="80" placeholder="Grandma, Alex, my dear friends…">
+        </label>
+        <label class="field"><span>Year</span>
+          <input type="number" id="f-year" min="1900" max="2999">
+        </label>
+      </div>
+      <label class="field"><span>Your letter</span>
+        <textarea id="f-msg" maxlength="6000" placeholder="As this year comes to a close, I wanted to tell you…"></textarea>
+        <div class="counter"><span id="count">0</span> / 6000</div>
+      </label>
+      <div class="row" style="grid-template-columns: 1fr 1fr;">
+        <label class="field"><span>Closing</span>
+          <input type="text" id="f-close" maxlength="60" placeholder="With love,">
+        </label>
+        <label class="field"><span>From</span>
+          <input type="text" id="f-from" maxlength="80" placeholder="Your name">
+        </label>
+      </div>
+      <div class="field"><span>Style</span>
+        <div class="themes" role="radiogroup" aria-label="Letter style">
+          <label><input type="radio" name="theme" value="midnight" checked><span class="chip"><span class="dot" style="background:#1c2552"></span>Midnight Gold</span></label>
+          <label><input type="radio" name="theme" value="lunar"><span class="chip"><span class="dot" style="background:#c8292f"></span>Lunar Red</span></label>
+          <label><input type="radio" name="theme" value="snow"><span class="chip"><span class="dot" style="background:#eef3f8"></span>Winter Snow</span></label>
+        </div>
+      </div>
+
+      <button class="btn block" type="submit">✉️ Create shareable link</button>
+
+      <div class="result" id="result" hidden>
+        <div class="linkbox">
+          <input type="text" id="link" readonly aria-label="Shareable link">
+          <button class="btn" type="button" id="copy">Copy</button>
+        </div>
+        <div class="actions">
+          <a class="btn ghost" id="open" target="_blank" rel="noopener">Open as recipient ↗</a>
+          <button class="btn ghost" type="button" id="share" hidden>Share…</button>
+          <button class="btn ghost" type="button" id="keep">💾 Save keepsake file</button>
+        </div>
+        <p class="note" id="link-note"></p>
+      </div>
+      <p class="note" id="file-note" hidden>
+        ⚠️ You're opening this page as a local file, so links will only work on this computer.
+        Put the site on a web host (for example, GitHub Pages) to send links to other people.
+      </p>
+    </form>
+
+    <div class="preview-wrap">
+      <p class="preview-label">Live preview</p>
+      <article class="letter" id="preview"></article>
+    </div>
+
+    <section class="panel archive" aria-labelledby="archive-title">
+      <div class="archive-head">
+        <div>
+          <h2 id="archive-title">My sent letters</h2>
+          <p class="note" style="margin-top:4px">Every letter you create a link for is saved here, in this browser.
+            To keep them for good, click <b>Download backup</b> once a year, or save each letter as a keepsake file.</p>
+        </div>
+        <div class="archive-tools">
+          <button class="btn ghost" type="button" id="backup">⬇ Download backup</button>
+          <label class="btn ghost" for="import">⬆ Import backup</label>
+          <input type="file" id="import" accept="application/json,.json" hidden>
+        </div>
+      </div>
+      <p class="empty" id="archive-empty">No letters yet. Letters you create a link for will appear here.</p>
+      <ul class="archive-list" id="archive-list"></ul>
+    </section>
+  </section>
+
+  <!-- ============ VIEWER ============ -->
+  <section class="viewer" id="viewer" hidden>
+    <div class="stage" id="stage">
+      <p class="hint small">You have a letter</p>
+      <button class="envelope" id="envelope" aria-label="Open your letter">
+        <div class="env-back"></div>
+        <div class="env-paper"></div>
+        <div class="env-front"><span class="env-to" id="env-to"></span></div>
+        <div class="env-flap"></div>
+        <div class="seal" id="seal"></div>
+      </button>
+      <p class="hint">Tap the envelope to open</p>
+    </div>
+    <div class="reading" id="reading" hidden>
+      <article class="letter" id="letter"></article>
+      <div class="after">
+        <button class="btn ghost" type="button" id="replay">✨ Read again</button>
+        <button class="btn ghost" type="button" id="keep-view">💾 Save this letter</button>
+        <a class="btn" href="./" id="write-own">Write your own letter</a>
+      </div>
+    </div>
+    <div class="error" id="error" hidden>
+      <h2>This letter couldn't be opened</h2>
+      <p>The link may be incomplete. Some apps cut off long links, so ask the sender to send it again.</p>
+      <p style="margin-top:20px"><a class="btn" href="./">Write your own letter</a></p>
+    </div>
+  </section>
+</main>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const DEFAULT_YEAR = (() => { const d = new Date(); return d.getMonth() >= 9 ? d.getFullYear() + 1 : d.getFullYear(); })();
+  const THEMES = ["midnight", "lunar", "snow"];
+  // Snapshot of this page as it was loaded, used to build standalone keepsake files.
+  const SOURCE = "<!doctype html>\n" + document.documentElement.outerHTML;
+  const SITE = window.__SITE__ || (location.protocol.startsWith("http") ? location.origin + location.pathname : "");
+
+  /* ---------- Files: downloads + keepsakes ---------- */
+  function download(name, text, type) {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([text], { type }));
+    a.download = name; document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+  const safeName = (s) => (s || "").replace(/[\\/:*?"<>|\s]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40);
+  // A keepsake is this same page with the letter baked in: it opens offline, forever, with no server.
+  function saveKeepsake(code, d) {
+    const inject = "<script>window.__LETTER__=" + JSON.stringify(code) +
+      ";window.__SITE__=" + JSON.stringify(SITE).replace(/</g, "\\u003c") + ";<\/script>";
+    const html = SOURCE.replace(/<body([^>]*)>/, (m) => m + inject);
+    const name = ["NewYearLetter", d.y, d.t && "to-" + safeName(d.t), d.f && "from-" + safeName(d.f)].filter(Boolean).join("_");
+    download(name + ".html", html, "text/html");
+  }
+
+  /* ---------- Encoding: JSON -> deflate -> base64url, stored in the URL hash ---------- */
+  const b64u = (bytes) => {
+    let s = "";
+    for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  };
+  const unb64u = (str) => {
+    str = str.replace(/-/g, "+").replace(/_/g, "/");
+    while (str.length % 4) str += "=";
+    const bin = atob(str), out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  };
+  const pipe = async (bytes, stream) =>
+    new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer());
+
+  async function encode(data) {
+    const bytes = new TextEncoder().encode(JSON.stringify(data));
+    if ("CompressionStream" in window) {
+      try { return "z" + b64u(await pipe(bytes, new CompressionStream("deflate-raw"))); } catch (e) {}
+    }
+    return "p" + b64u(bytes);
+  }
+  async function decode(code) {
+    const kind = code[0], bytes = unb64u(code.slice(1));
+    let raw;
+    if (kind === "z") raw = await pipe(bytes, new DecompressionStream("deflate-raw"));
+    else if (kind === "p") raw = bytes;
+    else throw new Error("unknown format");
+    const d = JSON.parse(new TextDecoder().decode(raw));
+    if (!d || typeof d !== "object") throw new Error("bad data");
+    return d;
+  }
+
+  /* ---------- Rendering (always textContent: never inject HTML) ---------- */
+  const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
+  const str = (v, max) => (typeof v === "string" ? v : "").slice(0, max);
+
+  function normalize(d) {
+    const year = parseInt(d.y, 10);
+    return {
+      t: str(d.t, 80).trim(), m: str(d.m, 6000), f: str(d.f, 80).trim(),
+      c: str(d.c, 60).trim(), y: year >= 1900 && year <= 2999 ? year : DEFAULT_YEAR,
+      s: THEMES.includes(d.s) ? d.s : "midnight",
+    };
+  }
+
+  function renderLetter(target, d, { placeholders = false } = {}) {
+    target.replaceChildren();
+    target.append(el("p", "kicker", "Happy New Year"), el("p", "year", String(d.y)), el("div", "divider", "✦ ✦ ✦"));
+    const ph = (val, fallback) => val || (placeholders ? fallback : "");
+    const greet = ph(d.t, "Someone special");
+    if (greet) target.append(el("p", "greeting" + (d.t ? "" : " placeholder"), `Dear ${greet},`));
+    target.append(el("p", "body" + (d.m ? "" : " placeholder"), ph(d.m, "Your letter will appear here as you write…")));
+    target.append(el("p", "closing", d.c || "With love,"));
+    const sig = ph(d.f, "Your name");
+    if (sig) target.append(el("p", "signature" + (d.f ? "" : " placeholder"), sig));
+  }
+
+  function setTheme(theme) {
+    document.body.dataset.theme = theme;
+    buildSky(theme);
+  }
+
+  /* ---------- Ambient background ---------- */
+  function buildSky(theme) {
+    const sky = $("sky"); sky.replaceChildren();
+    const n = theme === "snow" ? 45 : 60;
+    for (let i = 0; i < n; i++) {
+      const s = el("span", "star");
+      s.style.left = Math.random() * 100 + "%";
+      s.style.top = (theme === "snow" ? 0 : Math.random() * 100) + "%";
+      s.style.setProperty("--d", (theme === "snow" ? 7 + Math.random() * 8 : 2.5 + Math.random() * 4) + "s");
+      s.style.setProperty("--delay", -Math.random() * 10 + "s");
+      sky.append(s);
+    }
+  }
+
+  /* ---------- Fireworks ---------- */
+  function fireworks(duration = 4500) {
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const c = $("fx"), ctx = c.getContext("2d"), dpr = Math.min(devicePixelRatio || 1, 2);
+    const resize = () => { c.width = innerWidth * dpr; c.height = innerHeight * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); };
+    resize(); addEventListener("resize", resize);
+    const styles = getComputedStyle(document.body);
+    const palette = [styles.getPropertyValue("--accent").trim(), "#ffffff", "#ffd6a0", "#ff8a8a", "#a8d8ff"];
+    const parts = []; const start = performance.now(); let last = 0;
+    const burst = () => {
+      const x = innerWidth * (0.15 + Math.random() * 0.7), y = innerHeight * (0.1 + Math.random() * 0.4);
+      const col = palette[Math.floor(Math.random() * palette.length)], n = 50 + Math.random() * 30;
+      for (let i = 0; i < n; i++) {
+        const a = (Math.PI * 2 * i) / n, sp = 1.5 + Math.random() * 3.5;
+        parts.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 1, col, r: 1.2 + Math.random() * 1.6 });
+      }
+    };
+    const tick = (now) => {
+      if (now - start < duration && now - last > 380) { burst(); last = now; }
+      ctx.clearRect(0, 0, innerWidth, innerHeight);
+      for (let i = parts.length - 1; i >= 0; i--) {
+        const p = parts[i];
+        p.x += p.vx; p.y += p.vy; p.vy += 0.045; p.vx *= 0.985; p.vy *= 0.985; p.life -= 0.012;
+        if (p.life <= 0) { parts.splice(i, 1); continue; }
+        ctx.globalAlpha = p.life; ctx.fillStyle = p.col;
+        ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
+      }
+      if (parts.length || now - start < duration) requestAnimationFrame(tick);
+      else { ctx.clearRect(0, 0, innerWidth, innerHeight); removeEventListener("resize", resize); }
+    };
+    requestAnimationFrame(tick);
+  }
+
+  /* ---------- Viewer ---------- */
+  async function showViewer(code) {
+    $("composer").hidden = true; $("viewer").hidden = false;
+    let d;
+    try { d = normalize(await decode(code)); }
+    catch (e) { setTheme("midnight"); $("stage").hidden = true; $("error").hidden = false; return; }
+
+    setTheme(d.s);
+    document.title = d.f ? `A New Year letter from ${d.f}` : "A New Year letter";
+    $("env-to").textContent = d.t ? `To ${d.t}` : "For you";
+    $("seal").textContent = String(d.y);
+    renderLetter($("letter"), d);
+
+    const env = $("envelope"), stage = $("stage"), reading = $("reading");
+    const reset = () => {
+      reading.hidden = true; stage.hidden = false; stage.classList.remove("leaving");
+      env.classList.remove("open"); env.disabled = false;
+    };
+    reset();
+    env.onclick = () => {
+      env.classList.add("open"); env.disabled = true;
+      const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+      setTimeout(() => stage.classList.add("leaving"), reduce ? 0 : 1500);
+      setTimeout(() => {
+        stage.hidden = true; reading.hidden = false;
+        scrollTo({ top: 0 }); fireworks();
+      }, reduce ? 0 : 2050);
+    };
+    $("replay").onclick = () => { reset(); scrollTo({ top: 0 }); };
+    $("keep-view").onclick = () => saveKeepsake(code, d);
+    if (SITE) $("write-own").href = SITE;
+  }
+
+  /* ---------- Sent-letters archive (this browser; back up with Download backup) ---------- */
+  const ARCHIVE_KEY = "nyl-sent";
+  const loadArchive = () => {
+    try { const a = JSON.parse(localStorage.getItem(ARCHIVE_KEY) || "[]"); return Array.isArray(a) ? a : []; }
+    catch (e) { return []; }
+  };
+  const storeArchive = (list) => { try { localStorage.setItem(ARCHIVE_KEY, JSON.stringify(list)); return true; } catch (e) { return false; } };
+  function addToArchive(entries) {
+    const list = loadArchive();
+    for (const e of entries) {
+      if (!e || typeof e.code !== "string") continue;
+      const i = list.findIndex((x) => x.code === e.code);
+      if (i >= 0) list[i] = { ...list[i], ...e }; else list.push(e);
+    }
+    storeArchive(list);
+  }
+
+  /* ---------- Composer ---------- */
+  function showComposer() {
+    $("viewer").hidden = true; $("composer").hidden = false;
+    document.title = "Write a New Year letter";
+    if (location.protocol === "file:") $("file-note").hidden = false;
+
+    const f = { to: $("f-to"), msg: $("f-msg"), from: $("f-from"), close: $("f-close"), year: $("f-year") };
+    // Keep the draft if the page is reloaded (this browser only).
+    let draft = {};
+    try { draft = JSON.parse(localStorage.getItem("nyl-draft") || "{}"); } catch (e) {}
+    f.to.value = draft.t || ""; f.msg.value = draft.m || ""; f.from.value = draft.f || "";
+    f.close.value = draft.c || ""; f.year.value = draft.y || DEFAULT_YEAR;
+    const th = THEMES.includes(draft.s) ? draft.s : "midnight";
+    document.querySelector(`input[name="theme"][value="${th}"]`).checked = true;
+
+    const read = () => normalize({
+      t: f.to.value, m: f.msg.value, f: f.from.value, c: f.close.value, y: f.year.value,
+      s: document.querySelector('input[name="theme"]:checked').value,
+    });
+    const update = () => {
+      const d = read();
+      if (document.body.dataset.theme !== d.s) setTheme(d.s);
+      renderLetter($("preview"), d, { placeholders: true });
+      $("count").textContent = f.msg.value.length;
+      $("result").hidden = true;
+      try { localStorage.setItem("nyl-draft", JSON.stringify(d)); } catch (e) {}
+    };
+    $("form").addEventListener("input", update);
+    setTheme(th); update();
+
+    $("form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const d = read();
+      if (!d.m.trim()) { f.msg.focus(); f.msg.placeholder = "Please write something first ✍️"; return; }
+      const data = { t: d.t, m: d.m, f: d.f, y: d.y, s: d.s };
+      if (d.c) data.c = d.c;
+      const url = location.origin + location.pathname + "#" + (await encode(data));
+      $("link").value = url; $("open").href = url;
+      const note = $("link-note");
+      if (url.length > 4000) {
+        note.className = "note warn";
+        note.textContent = `This link is long (${url.length} characters). Most apps can handle it, but some SMS apps may cut it off. If that happens, shorten the letter or use a link shortener.`;
+      } else {
+        note.className = "note";
+        note.textContent = "The whole letter is stored inside the link, so nothing is saved on a server. Anyone with the link can read the letter.";
+      }
+      $("share").hidden = !navigator.share;
+      $("result").hidden = false;
+      $("link").select();
+      current = { code: url.split("#")[1], d };
+      addToArchive([{ code: current.code, url, t: d.t, f: d.f, y: d.y, created: new Date().toISOString() }]);
+      renderArchive();
+    });
+    let current = null;
+    $("keep").onclick = () => current && saveKeepsake(current.code, current.d);
+
+    /* Archive list */
+    const fill = (d) => {
+      f.to.value = d.t; f.msg.value = d.m; f.from.value = d.f; f.close.value = d.c; f.year.value = d.y;
+      document.querySelector(`input[name="theme"][value="${d.s}"]`).checked = true;
+      update(); scrollTo({ top: 0, behavior: "smooth" });
+    };
+    const linkFor = (e) => (SITE ? SITE + "#" + e.code : e.url);
+    function renderArchive() {
+      const list = loadArchive().sort((a, b) => (b.y - a.y) || String(b.created).localeCompare(String(a.created)));
+      const ul = $("archive-list"); ul.replaceChildren();
+      $("archive-empty").hidden = list.length > 0;
+      for (const e of list) {
+        const li = el("li");
+        const who = el("div", "who");
+        who.append(el("b", null, `To ${e.t || "(no name)"}`));
+        const when = e.created ? new Date(e.created).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }) : "";
+        who.append(el("small", null, [e.f && `from ${e.f}`, when && `created ${when}`].filter(Boolean).join(" · ")));
+        const acts = el("div", "acts");
+        const btn = (label, fn) => { const b = el("button", "btn ghost", label); b.type = "button"; b.onclick = fn; acts.append(b); return b; };
+        const open = el("a", "btn ghost", "Open ↗"); open.href = linkFor(e); open.target = "_blank"; open.rel = "noopener"; acts.append(open);
+        const copy = btn("Copy link", async () => {
+          try { await navigator.clipboard.writeText(linkFor(e)); copy.textContent = "Copied ✓"; }
+          catch (err) { copy.textContent = "Copy failed"; }
+          setTimeout(() => (copy.textContent = "Copy link"), 1600);
+        });
+        btn("Keepsake", async () => { try { saveKeepsake(e.code, normalize(await decode(e.code))); } catch (err) {} });
+        btn("Edit a copy", async () => { try { fill(normalize(await decode(e.code))); } catch (err) {} });
+        btn("Remove", () => {
+          if (!confirm(`Remove the letter to ${e.t || "(no name)"} from this list? The link will keep working.`)) return;
+          storeArchive(loadArchive().filter((x) => x.code !== e.code)); renderArchive();
+        });
+        li.append(el("span", "yr", String(e.y || "")), who, acts);
+        ul.append(li);
+      }
+    }
+    renderArchive();
+
+    $("backup").onclick = () => {
+      const letters = loadArchive();
+      if (!letters.length) { alert("There are no letters to back up yet."); return; }
+      download(`new-year-letters-backup-${new Date().toISOString().slice(0, 10)}.json`,
+        JSON.stringify({ app: "newyearletter", version: 1, exported: new Date().toISOString(), letters }, null, 2),
+        "application/json");
+    };
+    $("import").onchange = async (ev) => {
+      const file = ev.target.files[0]; ev.target.value = "";
+      if (!file) return;
+      try {
+        const data = JSON.parse(await file.text());
+        const letters = Array.isArray(data) ? data : data.letters;
+        if (!Array.isArray(letters)) throw new Error("bad file");
+        // Rebuild display fields from the letter itself so a hand-edited backup can't inject junk.
+        const clean = [];
+        for (const e of letters) {
+          if (!e || typeof e.code !== "string") continue;
+          try {
+            const d = normalize(await decode(e.code));
+            clean.push({ code: e.code, url: linkFor(e), t: d.t, f: d.f, y: d.y, created: typeof e.created === "string" ? e.created : "" });
+          } catch (err) {}
+        }
+        addToArchive(clean); renderArchive();
+        alert(`Imported ${clean.length} letter${clean.length === 1 ? "" : "s"}.`);
+      } catch (err) { alert("That file doesn't look like a New Year letter backup."); }
+    };
+
+    $("copy").onclick = async () => {
+      const btn = $("copy");
+      try { await navigator.clipboard.writeText($("link").value); }
+      catch (e) { $("link").select(); document.execCommand("copy"); }
+      btn.textContent = "Copied ✓"; setTimeout(() => (btn.textContent = "Copy"), 1800);
+    };
+    $("share").onclick = () => {
+      const from = f.from.value.trim();
+      navigator.share({
+        title: "A New Year letter",
+        text: from ? `A New Year letter from ${from} ✉️` : "A New Year letter for you ✉️",
+        url: $("link").value,
+      }).catch(() => {});
+    };
+  }
+
+  const route = () => {
+    const code = location.hash.slice(1) || (typeof window.__LETTER__ === "string" ? window.__LETTER__ : "");
+    if (code) showViewer(code); else showComposer();
+  };
+  addEventListener("hashchange", () => location.reload());
+  route();
+})();
+</script>
+</body>
+</html>
