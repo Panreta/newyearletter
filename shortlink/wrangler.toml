@@ -9,6 +9,6 @@ ALLOWED_ORIGINS = "https://panreta.github.io,http://localhost:8765"
 # Filled in by `wrangler kv namespace create LETTERS` (see README).
 [[kv_namespaces]]
 binding = "LETTERS"
-id = "REPLACE_WITH_KV_NAMESPACE_ID"
+id = "3a4c4460a1d44160a5a925392c0b6d18"
 
 # WRITE_KEY is a secret: set it with `npx wrangler secret put WRITE_KEY`. Never commit it.

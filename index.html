@@ -631,7 +631,7 @@
 
   /* ---------- Short links via the Cloudflare Worker in /shortlink ---------- */
   const SHORT_KEY = "nyl-short";
-  const DEFAULT_SHORT_SERVICE = "";
+  const DEFAULT_SHORT_SERVICE = "https://newyearletter.panreta-newyearletters.workers.dev";
   const shortCfg = () => {
     try { const c = JSON.parse(localStorage.getItem(SHORT_KEY) || "null"); return c && c.service && c.key ? c : null; }
     catch (e) { return null; }
