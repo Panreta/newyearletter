@@ -243,6 +243,12 @@
   .cloud-form { margin-top: 14px; }
   .cloud-form .steps { margin: 0 0 14px; padding-left: 20px; font-size: 14px; line-height: 1.6; }
   .cloud-form a { color: var(--accent); }
+  .tabs { display: flex; gap: 6px; margin-top: 18px; border-bottom: 1px solid var(--panel-line); }
+  .tab { background: none; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; padding: 10px 14px;
+    font: inherit; font-size: 15px; font-weight: 600; color: var(--ui-ink); opacity: .6; cursor: pointer; }
+  .tab[aria-selected="true"] { opacity: 1; border-bottom-color: var(--accent); }
+  .tab span { font-weight: 400; opacity: .7; font-size: 13px; }
+  .keep-status { text-align: center; font-size: 14px; margin: 14px 0 0; opacity: .85; }
   .archive-list .tag { font-size: 11px; opacity: .7; margin-left: 6px; font-weight: 400; }
   .archive .empty { opacity: .6; font-size: 14px; margin: 18px 0 0; }
   .archive-list { list-style: none; margin: 18px 0 0; padding: 0; display: grid; gap: 10px; }
@@ -371,9 +377,9 @@
     <section class="panel archive" aria-labelledby="archive-title">
       <div class="archive-head">
         <div>
-          <h2 id="archive-title">My sent letters</h2>
-          <p class="note" style="margin-top:4px">Every letter you create a link for is saved here. Connect a private GitHub repo
-            to keep them for good and see them from any computer. You can also download a backup or a keepsake file.</p>
+          <h2 id="archive-title">My letters</h2>
+          <p class="note" style="margin-top:4px">Letters you send, and letters you keep with <b>📥 Keep in my letters</b> when you open one, are saved here.
+            Connect a private GitHub repo to keep them for good and see them from any computer.</p>
         </div>
         <div class="archive-tools">
           <button class="btn ghost" type="button" id="backup">⬇ Download backup</button>
@@ -408,7 +414,11 @@
           <p class="note">The token is saved only in this browser. It can only access the repo you picked.</p>
         </form>
       </div>
-      <p class="empty" id="archive-empty">No letters yet. Letters you create a link for will appear here.</p>
+      <div class="tabs" role="tablist" aria-label="Letters">
+        <button type="button" role="tab" class="tab" id="tab-sent" aria-selected="true">✉️ Sent <span id="count-sent"></span></button>
+        <button type="button" role="tab" class="tab" id="tab-received" aria-selected="false">📥 Received <span id="count-received"></span></button>
+      </div>
+      <p class="empty" id="archive-empty"></p>
       <ul class="archive-list" id="archive-list"></ul>
     </section>
   </section>
@@ -430,9 +440,11 @@
       <article class="letter" id="letter"></article>
       <div class="after">
         <button class="btn ghost" type="button" id="replay">✨ Read again</button>
+        <button class="btn ghost" type="button" id="keep-mine">📥 Keep in my letters</button>
         <button class="btn ghost" type="button" id="keep-view">💾 Save this letter</button>
         <a class="btn" href="./" id="write-own">Write your own letter</a>
       </div>
+      <p class="keep-status" id="keep-status" hidden></p>
     </div>
     <div class="error" id="error" hidden>
       <h2>This letter couldn't be opened</h2>
@@ -610,6 +622,34 @@
     $("replay").onclick = () => { reset(); scrollTo({ top: 0 }); };
     $("keep-view").onclick = () => saveKeepsake(code, d);
     if (SITE) $("write-own").href = SITE;
+
+    // Keep a letter someone sent you: goes to the Received tab (and received/ in the GitHub archive).
+    const keepBtn = $("keep-mine"), ks = $("keep-status");
+    keepBtn.hidden = location.protocol === "file:"; // keepsake files have their own storage; nothing to keep into
+    const markKept = () => { keepBtn.textContent = "✓ In my letters"; keepBtn.disabled = true; };
+    if (loadArchive().some((x) => x.code === code)) markKept();
+    keepBtn.onclick = async () => {
+      ks.hidden = false;
+      const existing = loadArchive().find((x) => x.code === code);
+      if (existing) {
+        ks.textContent = existing.kind === "received" ? "✓ Already in your Received letters." : "This is a letter you sent. It's already in your Sent letters.";
+        markKept(); return;
+      }
+      const created = new Date().toISOString();
+      const link = (SITE || location.href.split("#")[0]) + "#" + code;
+      addToArchive([{ code, kind: "received", url: link, t: d.t, f: d.f, y: d.y, created }]);
+      markKept();
+      ks.textContent = "✓ Kept. You'll find it under My letters → Received on the main page.";
+      const cfg = ghCfg();
+      if (cfg) {
+        ks.textContent += " Saving to GitHub…";
+        try {
+          const path = await ghSave(cfg, code, d, link, created, "received");
+          addToArchive([{ code, path }]);
+          ks.textContent = `✓ Kept, and saved to your GitHub archive (${path}).`;
+        } catch (err) { ks.textContent = `✓ Kept in this browser. Couldn't save to GitHub: ${err.message}.`; }
+      }
+    };
   }
 
   /* ---------- Sent-letters archive (this browser; back up with Download backup) ---------- */
@@ -682,10 +722,13 @@
     if (r.status === 404) return "the repo wasn't found, or the token can't access it";
     return `GitHub error ${r.status}${msg ? ": " + msg : ""}`;
   };
-  async function letterPath(code, d) {
+  // Sent letters live in letters/<year>/to-<name>_<id>.json; kept letters in received/<year>/from-<name>_<id>.json.
+  async function letterPath(code, d, kind = "sent") {
     const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(code)));
     const id = Array.from(hash.slice(0, 5), (b) => b.toString(16).padStart(2, "0")).join("");
-    return `letters/${d.y}/to-${safeName(d.t) || "someone"}_${id}.json`;
+    return kind === "received"
+      ? `received/${d.y}/from-${safeName(d.f) || "someone"}_${id}.json`
+      : `letters/${d.y}/to-${safeName(d.t) || "someone"}_${id}.json`;
   }
   // When the repo isn't visible, ask GitHub which repos this token *can* see, so the fix is obvious.
   async function ghDiagnose(cfg) {
@@ -714,14 +757,14 @@
     if (!repo.private) throw new Error("this repo is public, so anyone could read your letters. Use a private repo");
   }
   // Saves the letter (readable text + its link) unless that exact letter is already there. Returns the file path.
-  async function ghSave(cfg, code, d, link, created) {
-    const path = await letterPath(code, d);
+  async function ghSave(cfg, code, d, link, created, kind = "sent") {
+    const path = await letterPath(code, d, kind);
     const exists = await gh(cfg, "/contents/" + encPath(path));
     if (exists.ok) return path;
     if (exists.status !== 404) throw new Error(await ghFail(exists));
-    const doc = { to: d.t, from: d.f, year: d.y, closing: d.c || "With love,", style: d.s, message: d.m, link, code, created };
+    const doc = { kind, to: d.t, from: d.f, year: d.y, closing: d.c || "With love,", style: d.s, message: d.m, link, code, created };
     const r = await gh(cfg, "/contents/" + encPath(path), { method: "PUT", body: {
-      message: `Letter to ${d.t || "someone"} (${d.y})`,
+      message: kind === "received" ? `Letter from ${d.f || "someone"} (${d.y})` : `Letter to ${d.t || "someone"} (${d.y})`,
       content: b64(new TextEncoder().encode(JSON.stringify(doc, null, 2) + "\n")),
     } });
     if (!r.ok) throw new Error(await ghFail(r));
@@ -731,7 +774,7 @@
     const r = await gh(cfg, "/git/trees/HEAD?recursive=1");
     if (r.status === 409 || r.status === 404) { if (r.status === 404) throw new Error(await ghFail(r)); return []; }
     if (!r.ok) throw new Error(await ghFail(r));
-    const paths = (await r.json()).tree.filter((t) => t.type === "blob" && /^letters\/.+\.json$/.test(t.path)).map((t) => t.path);
+    const paths = (await r.json()).tree.filter((t) => t.type === "blob" && /^(letters|received)\/.+\.json$/.test(t.path)).map((t) => t.path);
     const out = await Promise.all(paths.map(async (path) => {
       try {
         const f = await gh(cfg, "/contents/" + encPath(path), { raw: true });
@@ -739,7 +782,8 @@
         const doc = await f.json();
         const d = normalize(await decode(doc.code));
         const short = typeof doc.link === "string" && /^https:\/\/[^#]+$/.test(doc.link) ? doc.link : undefined;
-        return { code: doc.code, t: d.t, f: d.f, y: d.y, created: typeof doc.created === "string" ? doc.created : "", path, ...(short ? { short } : {}) };
+        const kind = path.startsWith("received/") ? "received" : "sent";
+        return { code: doc.code, kind, t: d.t, f: d.f, y: d.y, created: typeof doc.created === "string" ? doc.created : "", path, ...(short ? { short } : {}) };
       } catch (e) { return null; }
     }));
     return out.filter(Boolean);
@@ -880,18 +924,39 @@
       update(); scrollTo({ top: 0, behavior: "smooth" });
     };
     const linkFor = (e) => e.short || (SITE ? SITE + "#" + e.code : e.url);
+    let tab = "sent";
+    const kindOf = (e) => (e.kind === "received" ? "received" : "sent");
+    const setTab = (t) => {
+      tab = t;
+      $("tab-sent").setAttribute("aria-selected", String(t === "sent"));
+      $("tab-received").setAttribute("aria-selected", String(t === "received"));
+      renderArchive();
+    };
+    $("tab-sent").onclick = () => setTab("sent");
+    $("tab-received").onclick = () => setTab("received");
     function renderArchive() {
-      const list = loadArchive().sort((a, b) => (b.y - a.y) || String(b.created).localeCompare(String(a.created)));
+      const all = loadArchive();
+      const nSent = all.filter((e) => kindOf(e) === "sent").length, nRec = all.length - nSent;
+      $("count-sent").textContent = nSent ? `(${nSent})` : "";
+      $("count-received").textContent = nRec ? `(${nRec})` : "";
+      const list = all.filter((e) => kindOf(e) === tab)
+        .sort((a, b) => (b.y - a.y) || String(b.created).localeCompare(String(a.created)));
       const ul = $("archive-list"); ul.replaceChildren();
       $("archive-empty").hidden = list.length > 0;
+      $("archive-empty").textContent = tab === "sent"
+        ? "No letters yet. Letters you create a link for will appear here."
+        : "No kept letters yet. When someone sends you a letter from this site, open it and click 📥 Keep in my letters.";
       for (const e of list) {
+        const received = kindOf(e) === "received";
         const li = el("li");
         const who = el("div", "who");
-        const name = el("b", null, `To ${e.t || "(no name)"}`);
+        const name = el("b", null, received ? `From ${e.f || "(no name)"}` : `To ${e.t || "(no name)"}`);
         if (e.path) name.append(el("span", "tag", "☁ on GitHub"));
         who.append(name);
         const when = e.created ? new Date(e.created).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }) : "";
-        who.append(el("small", null, [e.f && `from ${e.f}`, when && `created ${when}`].filter(Boolean).join(" · ")));
+        who.append(el("small", null, (received
+          ? [e.t && `to ${e.t}`, when && `kept ${when}`]
+          : [e.f && `from ${e.f}`, when && `created ${when}`]).filter(Boolean).join(" · ")));
         const acts = el("div", "acts");
         const btn = (label, fn) => { const b = el("button", "btn ghost", label); b.type = "button"; b.onclick = fn; acts.append(b); return b; };
         const open = el("a", "btn ghost", "Open ↗"); open.href = linkFor(e); open.target = "_blank"; open.rel = "noopener"; acts.append(open);
@@ -901,10 +966,18 @@
           setTimeout(() => (copy.textContent = "Copy link"), 1600);
         });
         btn("Keepsake", async () => { try { saveKeepsake(e.code, normalize(await decode(e.code))); } catch (err) {} });
-        btn("Edit a copy", async () => { try { fill(normalize(await decode(e.code))); } catch (err) {} });
+        if (received) {
+          // Write back: address a new letter to the sender, signed with the name they wrote to.
+          btn("Write back", () => {
+            f.to.value = e.f || ""; f.msg.value = ""; if (e.t && !f.from.value) f.from.value = e.t;
+            update(); scrollTo({ top: 0, behavior: "smooth" }); f.msg.focus();
+          });
+        } else {
+          btn("Edit a copy", async () => { try { fill(normalize(await decode(e.code))); } catch (err) {} });
+        }
         btn("Remove", async () => {
           const cfg = ghCfg(), cloud = cfg && e.path;
-          const msg = `Remove the letter to ${e.t || "(no name)"}?` +
+          const msg = (received ? `Remove the letter from ${e.f || "(no name)"}?` : `Remove the letter to ${e.t || "(no name)"}?`) +
             (cloud ? " It will also be removed from your GitHub archive. GitHub's history keeps an old copy." : "") +
             " Links you already sent will keep working.";
           if (!confirm(msg)) return;
@@ -943,7 +1016,7 @@
         let uploaded = 0;
         for (const e of loadArchive().filter((x) => !x.path)) {
           const d = normalize(await decode(e.code));
-          const path = await ghSave(cfg, e.code, d, linkFor(e), e.created || new Date().toISOString());
+          const path = await ghSave(cfg, e.code, d, linkFor(e), e.created || new Date().toISOString(), kindOf(e));
           addToArchive([{ code: e.code, path }]); uploaded++;
         }
         renderArchive();
@@ -1000,7 +1073,7 @@
           if (!e || typeof e.code !== "string") continue;
           try {
             const d = normalize(await decode(e.code));
-            clean.push({ code: e.code, url: linkFor(e), t: d.t, f: d.f, y: d.y, created: typeof e.created === "string" ? e.created : "" });
+            clean.push({ code: e.code, kind: kindOf(e), url: linkFor(e), t: d.t, f: d.f, y: d.y, created: typeof e.created === "string" ? e.created : "" });
           } catch (err) {}
         }
         addToArchive(clean); renderArchive();

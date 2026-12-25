@@ -16,6 +16,8 @@ Write a New Year letter, generate a link, and send it to anyone. When they open 
 - Every save is a git commit, so nothing is ever lost. It's free and never paused.
 - The token is saved only in that browser, and it can only access the one repo you picked. The page won't connect to a public repo.
 
+**Letters you receive.** When someone sends you a letter from this site, open it and click **📥 Keep in my letters**. It's saved under **My letters → Received** and, if your GitHub archive is connected in that browser, as `received/<year>/from-<name>_<id>.json`. From the Received tab you can reopen it, save a keepsake file, or **Write back**.
+
 **Other options:**
 - **Download backup / Import backup** saves all your letters to one `.json` file, or loads them back.
 - **Save keepsake file** saves one `.html` file that opens the letter offline, with no website needed. Recipients get a **Save this letter** button too.
