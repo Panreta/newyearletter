@@ -110,6 +110,9 @@
   .composer header { grid-column: 1 / -1; }
   .composer h1 { font-family: var(--serif); font-weight: 600; font-size: 44px; margin: 0 0 4px; }
   .composer .lede { margin: 0; opacity: .75; font-size: 15px; }
+  .form-top { display: flex; justify-content: space-between; align-items: center; margin: -4px 0 14px; }
+  .form-title { font-family: var(--serif); font-size: 22px; font-weight: 600; }
+  .btn.small { font-size: 13px; padding: 7px 12px; border-radius: 8px; }
   .panel {
     background: var(--panel); border: 1px solid var(--panel-line);
     border-radius: 16px; padding: 24px; backdrop-filter: blur(8px);
@@ -287,6 +290,10 @@
     </header>
 
     <form class="panel" id="form" autocomplete="off">
+      <div class="form-top">
+        <span class="form-title">Your letter</span>
+        <button class="btn ghost small" type="button" id="new-letter" title="Clear To and the letter. Keeps your name, closing, year and style.">✨ New letter</button>
+      </div>
       <div class="row">
         <label class="field"><span>To</span>
           <input type="text" id="f-to" maxlength="80" placeholder="Grandma, Alex, my dear friends…">
@@ -752,6 +759,15 @@
     });
     let current = null;
     $("keep").onclick = () => current && saveKeepsake(current.code, current.d);
+
+    // Start a fresh letter: clear recipient + message, keep sender, closing, year and style.
+    $("new-letter").onclick = () => {
+      const unsent = f.msg.value.trim() && !(current && current.d.m === f.msg.value && current.d.t === f.to.value.trim());
+      if (unsent && !confirm("Start a new letter? You haven't created a link for this one yet, so it will be cleared.")) return;
+      f.to.value = ""; f.msg.value = ""; f.msg.placeholder = "As this year comes to a close, I wanted to tell you…";
+      current = null; $("cloud-note").hidden = true;
+      update(); f.to.focus();
+    };
 
     /* Archive list */
     const fill = (d) => {
