@@ -18,6 +18,8 @@ Write a New Year letter, generate a link, and send it to anyone. When they open 
 
 **Letters you receive.** When someone sends you a letter from this site, open it and click **📥 Keep in my letters**. It's saved under **My letters → Received** and, if your GitHub archive is connected in that browser, as `received/<year>/from-<name>_<id>.json`. From the Received tab you can reopen it, save a keepsake file, or **Write back**.
 
+**Letters you got some other way** (WeChat, email, on paper): at the top of the form, choose **📥 Save a letter I received**, paste the text, and fill in **From (who wrote it)**. Then click **📥 Save to my received letters**. It's saved under **Received**, and to `received/` in the archive, in the same envelope format.
+
 **Other options:**
 - **Download backup / Import backup** saves all your letters to one `.json` file, or loads them back.
 - **Save keepsake file** saves one `.html` file that opens the letter offline, with no website needed. Recipients get a **Save this letter** button too.

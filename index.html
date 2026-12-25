@@ -110,6 +110,8 @@
   .composer header { grid-column: 1 / -1; }
   .composer h1 { font-family: var(--serif); font-weight: 600; font-size: 44px; margin: 0 0 4px; }
   .composer .lede { margin: 0; opacity: .75; font-size: 15px; }
+  .mode { margin: 0 0 14px; }
+  .mode-hint { margin: -4px 0 14px; }
   .form-top { display: flex; justify-content: space-between; align-items: center; margin: -4px 0 14px; }
   .form-title { font-family: var(--serif); font-size: 22px; font-weight: 600; }
   .btn.small { font-size: 13px; padding: 7px 12px; border-radius: 8px; }
@@ -302,15 +304,20 @@
         <span class="form-title">Your letter</span>
         <button class="btn ghost small" type="button" id="new-letter" title="Clear To and the letter. Keeps your name, closing, year and style.">✨ New letter</button>
       </div>
+      <div class="themes mode" role="radiogroup" aria-label="What are you doing?">
+        <label><input type="radio" name="mode" value="sent" checked><span class="chip">✉️ Write a letter</span></label>
+        <label><input type="radio" name="mode" value="received"><span class="chip">📥 Save a letter I received</span></label>
+      </div>
+      <p class="note mode-hint" id="mode-hint" hidden>Paste or type a letter someone sent you (by WeChat, email, on paper…). It's saved under <b>My letters → Received</b> in the same envelope format.</p>
       <div class="row">
-        <label class="field"><span>To</span>
+        <label class="field"><span id="lbl-to">To</span>
           <input type="text" id="f-to" maxlength="80" placeholder="Grandma, Alex, my dear friends…">
         </label>
         <label class="field"><span>Year</span>
           <input type="number" id="f-year" min="1900" max="2999">
         </label>
       </div>
-      <label class="field"><span>Your letter</span>
+      <label class="field"><span id="lbl-msg">Your letter</span>
         <textarea id="f-msg" maxlength="6000" placeholder="As this year comes to a close, I wanted to tell you…"></textarea>
         <div class="counter"><span id="count">0</span> / 6000</div>
       </label>
@@ -318,7 +325,7 @@
         <label class="field"><span>Closing</span>
           <input type="text" id="f-close" maxlength="60" placeholder="With love,">
         </label>
-        <label class="field"><span>From</span>
+        <label class="field"><span id="lbl-from">From</span>
           <input type="text" id="f-from" maxlength="80" placeholder="Your name">
         </label>
       </div>
@@ -329,7 +336,7 @@
           <label><input type="radio" name="theme" value="snow"><span class="chip"><span class="dot" style="background:#eef3f8"></span>Winter Snow</span></label>
         </div>
       </div>
-      <div class="field"><span>Link style</span>
+      <div class="field" id="linkstyle-field"><span>Link style</span>
         <div class="themes" role="radiogroup" aria-label="Link style">
           <label><input type="radio" name="linkstyle" value="full" checked><span class="chip">🔗 Full link · no server</span></label>
           <label><input type="radio" name="linkstyle" value="short"><span class="chip">✂️ Short link · Cloudflare</span></label>
@@ -348,7 +355,7 @@
         </div>
       </div>
 
-      <button class="btn block" type="submit">✉️ Create shareable link</button>
+      <button class="btn block" type="submit" id="submit-btn">✉️ Create shareable link</button>
 
       <div class="result" id="result" hidden>
         <div class="linkbox">
@@ -835,20 +842,24 @@
       if (d.c) data.c = d.c;
       const code = await encode(data);
       const full = location.origin + location.pathname + "#" + code;
+      const kind = mode();
       let url = full, short = "", shortErr = "";
-      if (linkStyle() === "short") {
+      if (kind === "sent" && linkStyle() === "short") {
         const sc = shortCfg();
         if (!sc) shortErr = "short links aren't set up yet. Fill in the service and key under Link style";
         else {
           const btn = e.submitter; if (btn) { btn.disabled = true; btn.textContent = "✂️ Making short link…"; }
           try { short = url = await shorten(sc, code); }
           catch (err) { shortErr = err.message; }
-          finally { if (btn) { btn.disabled = false; btn.textContent = "✉️ Create shareable link"; } }
+          finally { if (btn) { btn.disabled = false; btn.textContent = submitLabel(); } }
         }
       }
       $("link").value = url; $("open").href = url;
       const note = $("link-note");
-      if (shortErr) {
+      if (kind === "received") {
+        note.className = "note";
+        note.textContent = `📥 Saved under My letters → Received (from ${d.f || "someone"}). This link opens it in the envelope any time.`;
+      } else if (shortErr) {
         note.className = "note warn";
         note.textContent = `Couldn't make a short link: ${shortErr}. Here's the full link instead. It works the same.`;
       } else if (short) {
@@ -866,14 +877,14 @@
       $("link").select();
       current = { code, d };
       const created = new Date().toISOString();
-      addToArchive([{ code, url: full, ...(short ? { short } : {}), t: d.t, f: d.f, y: d.y, created }]);
-      renderArchive();
+      addToArchive([{ code, kind, url: full, ...(short ? { short } : {}), t: d.t, f: d.f, y: d.y, created }]);
+      if (kind === "received") setTab("received"); else renderArchive();
       const cfg = ghCfg(), cn = $("cloud-note");
       cn.hidden = !cfg;
       if (cfg) {
         cn.className = "note"; cn.textContent = "☁ Saving to your GitHub archive…";
         try {
-          const path = await ghSave(cfg, current.code, d, url, created);
+          const path = await ghSave(cfg, current.code, d, url, created, kind);
           addToArchive([{ code: current.code, path }]); renderArchive();
           cn.textContent = `☁ Saved to GitHub: ${cfg.repo}/${path}`;
           connectedStatus(cfg);
@@ -884,6 +895,28 @@
     });
     let current = null;
     $("keep").onclick = () => current && saveKeepsake(current.code, current.d);
+
+    /* Mode: write a letter, or save one you received elsewhere into the same format */
+    function mode() { return document.querySelector('input[name="mode"]:checked').value; }
+    function submitLabel() { return mode() === "received" ? "📥 Save to my received letters" : "✉️ Create shareable link"; }
+    function applyMode() {
+      const rec = mode() === "received";
+      $("mode-hint").hidden = !rec;
+      $("lbl-to").textContent = rec ? "To (you)" : "To";
+      $("lbl-from").textContent = rec ? "From (who wrote it)" : "From";
+      $("lbl-msg").textContent = rec ? "Their letter" : "Your letter";
+      f.to.placeholder = rec ? "Your name" : "Grandma, Alex, my dear friends…";
+      f.from.placeholder = rec ? "Who sent it" : "Your name";
+      f.msg.placeholder = rec ? "Paste the letter you received here…" : "As this year comes to a close, I wanted to tell you…";
+      $("linkstyle-field").hidden = rec;
+      $("submit-btn").textContent = submitLabel();
+    }
+    document.querySelectorAll('input[name="mode"]').forEach((r) => r.addEventListener("change", () => {
+      // Swap the names: your name moves to "To" when saving a letter someone wrote to you, and back again.
+      const to = f.to.value; f.to.value = f.from.value; f.from.value = to;
+      applyMode(); update();
+    }));
+    applyMode();
 
     /* Link style: full (no server) or short (Cloudflare) */
     function linkStyle() { return document.querySelector('input[name="linkstyle"]:checked').value; }
@@ -912,9 +945,11 @@
     $("new-letter").onclick = () => {
       const unsent = f.msg.value.trim() && !(current && current.d.m === f.msg.value && current.d.t === f.to.value.trim());
       if (unsent && !confirm("Start a new letter? You haven't created a link for this one yet, so it will be cleared.")) return;
-      f.to.value = ""; f.msg.value = ""; f.msg.placeholder = "As this year comes to a close, I wanted to tell you…";
+      // In "received" mode your name sits in To, so clear the sender instead.
+      const other = mode() === "received" ? f.from : f.to;
+      other.value = ""; f.msg.value = ""; applyMode();
       current = null; $("cloud-note").hidden = true;
-      update(); f.to.focus();
+      update(); other.focus();
     };
 
     /* Archive list */
