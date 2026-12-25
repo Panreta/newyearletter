@@ -20,6 +20,23 @@ Write a New Year letter, generate a link, and send it to anyone. When they open 
 - **Download backup / Import backup** saves all your letters to one `.json` file, or loads them back.
 - **Save keepsake file** saves one `.html` file that opens the letter offline, with no website needed. Recipients get a **Save this letter** button too.
 
+## Short links (optional, Cloudflare)
+
+Under **Link style**, pick **🔗 Full link** (no server) or **✂️ Short link** (for example `https://newyearletter.<you>.workers.dev/k3F9xQ`).
+A short link stores the letter on a small Cloudflare Worker (`shortlink/`) and redirects to the full link. It's free, and Cloudflare doesn't pause it.
+If a short link can't be made, the page falls back to the full link.
+
+One-time setup (run from `shortlink/`):
+
+```sh
+npx wrangler@3.99.0 login                          # opens the browser
+npx wrangler@3.99.0 kv namespace create LETTERS    # put the printed id into wrangler.toml
+npx wrangler@3.99.0 secret put WRITE_KEY           # any long random text; it's the key you'll paste into the site
+npx wrangler@3.99.0 deploy                         # prints your https://….workers.dev address
+```
+
+On the site, choose **Short link** and enter that address and the key once (saved only in your browser).
+
 ## Publish with GitHub Pages
 
 1. Push this repo to GitHub.

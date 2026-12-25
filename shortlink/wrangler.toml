@@ -1,0 +1,14 @@
+name = "newyearletter"
+main = "worker.js"
+compatibility_date = "2024-11-01"
+
+[vars]
+SITE_URL = "https://panreta.github.io/newyearletter/"
+ALLOWED_ORIGINS = "https://panreta.github.io,http://localhost:8765"
+
+# Filled in by `wrangler kv namespace create LETTERS` (see README).
+[[kv_namespaces]]
+binding = "LETTERS"
+id = "REPLACE_WITH_KV_NAMESPACE_ID"
+
+# WRITE_KEY is a secret: set it with `npx wrangler secret put WRITE_KEY`. Never commit it.

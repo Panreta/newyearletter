@@ -227,6 +227,8 @@
   @keyframes rise { from { opacity: 0; transform: translateY(40px) scale(.97); } to { opacity: 1; transform: none; } }
   .reading .after { text-align: center; margin-top: 28px; display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
 
+  .linkbtn { background: none; border: 0; padding: 8px 4px; font: inherit; font-size: 13px; color: var(--ui-ink); opacity: .75; text-decoration: underline; cursor: pointer; }
+  .short-setup { margin-top: 12px; padding: 14px; border-radius: 12px; border: 1px dashed var(--panel-line); }
   .archive { grid-column: 1 / -1; }
   .archive-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; }
   .archive h2 { font-family: var(--serif); font-size: 28px; margin: 0; }
@@ -319,6 +321,24 @@
           <label><input type="radio" name="theme" value="midnight" checked><span class="chip"><span class="dot" style="background:#1c2552"></span>Midnight Gold</span></label>
           <label><input type="radio" name="theme" value="lunar"><span class="chip"><span class="dot" style="background:#c8292f"></span>Lunar Red</span></label>
           <label><input type="radio" name="theme" value="snow"><span class="chip"><span class="dot" style="background:#eef3f8"></span>Winter Snow</span></label>
+        </div>
+      </div>
+      <div class="field"><span>Link style</span>
+        <div class="themes" role="radiogroup" aria-label="Link style">
+          <label><input type="radio" name="linkstyle" value="full" checked><span class="chip">🔗 Full link · no server</span></label>
+          <label><input type="radio" name="linkstyle" value="short"><span class="chip">✂️ Short link · Cloudflare</span></label>
+          <button class="linkbtn" type="button" id="short-edit" hidden>Change short-link settings</button>
+        </div>
+        <div class="short-setup" id="short-setup" hidden>
+          <p class="note" style="margin:0 0 10px">Short links are stored on your Cloudflare service. Enter its address and your key once; they're saved only in this browser.</p>
+          <label class="field"><span>Short-link service</span>
+            <input type="text" id="short-service" placeholder="https://newyearletter.your-name.workers.dev" spellcheck="false">
+          </label>
+          <label class="field"><span>Key</span>
+            <input type="password" id="short-key" placeholder="Your short-link key" spellcheck="false">
+          </label>
+          <button class="btn ghost small" type="button" id="short-save">Save</button>
+          <span class="note" id="short-status" style="margin-left:8px"></span>
         </div>
       </div>
 
@@ -609,6 +629,28 @@
     storeArchive(list);
   }
 
+  /* ---------- Short links via the Cloudflare Worker in /shortlink ---------- */
+  const SHORT_KEY = "nyl-short";
+  const DEFAULT_SHORT_SERVICE = "";
+  const shortCfg = () => {
+    try { const c = JSON.parse(localStorage.getItem(SHORT_KEY) || "null"); return c && c.service && c.key ? c : null; }
+    catch (e) { return null; }
+  };
+  async function shorten(cfg, code) {
+    let r;
+    try {
+      r = await fetch(cfg.service.replace(/\/+$/, "") + "/api/letters", {
+        method: "POST", headers: { Authorization: "Bearer " + cfg.key, "Content-Type": "application/json" },
+        body: JSON.stringify({ code }),
+      });
+    } catch (e) { throw new Error("the short-link service couldn't be reached. Check its address"); }
+    if (r.status === 401) throw new Error("the short-link key is wrong");
+    if (!r.ok) throw new Error(`the short-link service returned an error (${r.status})`);
+    const { url } = await r.json();
+    if (typeof url !== "string" || !/^https?:\/\//.test(url)) throw new Error("the short-link service gave an unexpected answer");
+    return url;
+  }
+
   /* ---------- GitHub archive: one JSON file per letter in a private repo ---------- */
   const GH_KEY = "nyl-github";
   const ghCfg = () => {
@@ -696,7 +738,8 @@
         if (!f.ok) return null;
         const doc = await f.json();
         const d = normalize(await decode(doc.code));
-        return { code: doc.code, t: d.t, f: d.f, y: d.y, created: typeof doc.created === "string" ? doc.created : "", path };
+        const short = typeof doc.link === "string" && /^https:\/\/[^#]+$/.test(doc.link) ? doc.link : undefined;
+        return { code: doc.code, t: d.t, f: d.f, y: d.y, created: typeof doc.created === "string" ? doc.created : "", path, ...(short ? { short } : {}) };
       } catch (e) { return null; }
     }));
     return out.filter(Boolean);
@@ -746,10 +789,28 @@
       if (!d.m.trim()) { f.msg.focus(); f.msg.placeholder = "Please write something first ✍️"; return; }
       const data = { t: d.t, m: d.m, f: d.f, y: d.y, s: d.s };
       if (d.c) data.c = d.c;
-      const url = location.origin + location.pathname + "#" + (await encode(data));
+      const code = await encode(data);
+      const full = location.origin + location.pathname + "#" + code;
+      let url = full, short = "", shortErr = "";
+      if (linkStyle() === "short") {
+        const sc = shortCfg();
+        if (!sc) shortErr = "short links aren't set up yet. Fill in the service and key under Link style";
+        else {
+          const btn = e.submitter; if (btn) { btn.disabled = true; btn.textContent = "✂️ Making short link…"; }
+          try { short = url = await shorten(sc, code); }
+          catch (err) { shortErr = err.message; }
+          finally { if (btn) { btn.disabled = false; btn.textContent = "✉️ Create shareable link"; } }
+        }
+      }
       $("link").value = url; $("open").href = url;
       const note = $("link-note");
-      if (url.length > 4000) {
+      if (shortErr) {
+        note.className = "note warn";
+        note.textContent = `Couldn't make a short link: ${shortErr}. Here's the full link instead. It works the same.`;
+      } else if (short) {
+        note.className = "note";
+        note.textContent = "Short link made with Cloudflare. The letter is stored there under this code. Anyone with the link can read the letter.";
+      } else if (url.length > 4000) {
         note.className = "note warn";
         note.textContent = `This link is long (${url.length} characters). Most apps can handle it, but some SMS apps may cut it off. If that happens, shorten the letter or use a link shortener.`;
       } else {
@@ -759,9 +820,9 @@
       $("share").hidden = !navigator.share;
       $("result").hidden = false;
       $("link").select();
-      current = { code: url.split("#")[1], d };
+      current = { code, d };
       const created = new Date().toISOString();
-      addToArchive([{ code: current.code, url, t: d.t, f: d.f, y: d.y, created }]);
+      addToArchive([{ code, url: full, ...(short ? { short } : {}), t: d.t, f: d.f, y: d.y, created }]);
       renderArchive();
       const cfg = ghCfg(), cn = $("cloud-note");
       cn.hidden = !cfg;
@@ -780,6 +841,29 @@
     let current = null;
     $("keep").onclick = () => current && saveKeepsake(current.code, current.d);
 
+    /* Link style: full (no server) or short (Cloudflare) */
+    function linkStyle() { return document.querySelector('input[name="linkstyle"]:checked').value; }
+    const showShortSetup = (force) => {
+      const isShort = linkStyle() === "short";
+      $("short-setup").hidden = !(isShort && (force === true || !shortCfg()));
+      $("short-edit").hidden = !(isShort && shortCfg() && $("short-setup").hidden);
+    };
+    $("short-edit").onclick = () => showShortSetup(true);
+    try { const ls = localStorage.getItem("nyl-linkstyle"); if (ls === "short") document.querySelector('input[name="linkstyle"][value="short"]').checked = true; } catch (err) {}
+    $("short-service").value = (shortCfg() || {}).service || DEFAULT_SHORT_SERVICE;
+    document.querySelectorAll('input[name="linkstyle"]').forEach((r) => r.addEventListener("change", () => {
+      try { localStorage.setItem("nyl-linkstyle", linkStyle()); } catch (err) {}
+      showShortSetup();
+    }));
+    $("short-save").onclick = () => {
+      const service = $("short-service").value.trim().replace(/\/+$/, ""), key = $("short-key").value.trim();
+      if (!/^https:\/\/[^\s/]+$/.test(service) && !/^http:\/\/localhost(:\d+)?$/.test(service)) { $("short-status").textContent = "Enter the service address, starting with https://"; return; }
+      if (!key) { $("short-status").textContent = "Enter your key."; return; }
+      try { localStorage.setItem(SHORT_KEY, JSON.stringify({ service, key })); } catch (err) { $("short-status").textContent = "This browser can't save settings."; return; }
+      $("short-key").value = ""; $("short-status").textContent = ""; showShortSetup();
+    };
+    showShortSetup();
+
     // Start a fresh letter: clear recipient + message, keep sender, closing, year and style.
     $("new-letter").onclick = () => {
       const unsent = f.msg.value.trim() && !(current && current.d.m === f.msg.value && current.d.t === f.to.value.trim());
@@ -795,7 +879,7 @@
       document.querySelector(`input[name="theme"][value="${d.s}"]`).checked = true;
       update(); scrollTo({ top: 0, behavior: "smooth" });
     };
-    const linkFor = (e) => (SITE ? SITE + "#" + e.code : e.url);
+    const linkFor = (e) => e.short || (SITE ? SITE + "#" + e.code : e.url);
     function renderArchive() {
       const list = loadArchive().sort((a, b) => (b.y - a.y) || String(b.created).localeCompare(String(a.created)));
       const ul = $("archive-list"); ul.replaceChildren();
